@@ -207,3 +207,168 @@ fn public_folder_history_dedupes_binary_edits_and_survives_restart() {
     original.insert(4101, 0x27);
     assert_eq!(fs::read(latest.join("clip.mp4")).unwrap(), original);
 }
+
+#[test]
+fn web_uploads_publish_one_complete_revision_at_a_time() {
+    use serde_json::Value;
+    use std::{io::Write, net::TcpStream, time::Duration};
+
+    let temp = tempfile::tempdir().unwrap();
+    let data = temp.path().to_str().unwrap();
+    let owner_invite = passed(&call(
+        &["invite", "--data", data, "--kind", "human", "artist"],
+        None,
+    ));
+    let reader_invite = passed(&call(
+        &["invite", "--data", data, "--kind", "ai", "viewer"],
+        None,
+    ));
+    let (_server, url) = run(data);
+    let web = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap();
+    let login = |invite: &str| {
+        web.post(format!("{url}/v1/login"))
+            .json(&serde_json::json!({ "invite": invite }))
+            .send()
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json::<Value>()
+            .unwrap()
+    };
+    let owner_value = login(&owner_invite);
+    let token = owner_value["token"].as_str().unwrap();
+    let reader_value = login(&reader_invite);
+    let reader = reader_value["token"].as_str().unwrap();
+    let me: Value = web
+        .get(format!("{url}/v1/me"))
+        .bearer_auth(token)
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(me["mind"], "artist");
+    let site = web
+        .get(&url)
+        .send()
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .text()
+        .unwrap();
+    assert!(site.contains("Build a Meme"));
+    let base = format!("{url}/v1/repos");
+    web.put(format!("{base}/art"))
+        .bearer_auth(token)
+        .send()
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let list: Value = web.get(&base).send().unwrap().json().unwrap();
+    assert_eq!(list[0]["name"], "art");
+    assert!(list[0]["head"].is_null());
+    let upload = |who: &str, path: &str, head: Option<&str>, body: Vec<u8>| {
+        let mut req = web
+            .put(format!("{base}/art/files"))
+            .bearer_auth(who)
+            .query(&[("path", path)]);
+        if let Some(head) = head {
+            req = req.query(&[("parent", head)]);
+        }
+        req.body(body).send().unwrap()
+    };
+    assert_eq!(
+        upload(reader, "x.bin", None, vec![1]).status().as_u16(),
+        403
+    );
+    assert_eq!(
+        upload(token, "../other", None, vec![1]).status().as_u16(),
+        400
+    );
+    let mut broken = TcpStream::connect(url.trim_start_matches("http://")).unwrap();
+    write!(broken,
+        "PUT /v1/repos/art/files?path=abort.bin HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Length: 10000\r\n\r\nnot complete"
+    ).unwrap();
+    broken.shutdown(std::net::Shutdown::Both).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(
+        web.get(format!("{base}/art/head"))
+            .send()
+            .unwrap()
+            .status()
+            .as_u16(),
+        404
+    );
+
+    let data = b"<!doctype html><title>This must stay an attachment</title>\x00\xFF";
+    let first: Value = upload(token, "folder/demo.html", None, data.to_vec())
+        .error_for_status()
+        .unwrap()
+        .json()
+        .unwrap();
+    let first_id = first["id"].as_str().unwrap();
+    assert_eq!(
+        first["manifest"]["files"]["folder/demo.html"]["len"],
+        data.len()
+    );
+    assert_eq!(
+        upload(token, "extra.bin", None, vec![1]).status().as_u16(),
+        409
+    );
+    let second: Value = upload(token, "extra.bin", Some(first_id), vec![3; 9])
+        .error_for_status()
+        .unwrap()
+        .json()
+        .unwrap();
+    let second_id = second["id"].as_str().unwrap();
+    assert_eq!(second["parent"], first_id);
+    assert_eq!(second["manifest"]["files"].as_object().unwrap().len(), 2);
+    let third: Value = upload(
+        token,
+        "folder/demo.html",
+        Some(second_id),
+        b"edited".to_vec(),
+    )
+    .error_for_status()
+    .unwrap()
+    .json()
+    .unwrap();
+    let third_id = third["id"].as_str().unwrap();
+    let identical: Value = upload(
+        token,
+        "folder/demo.html",
+        Some(third_id),
+        b"edited".to_vec(),
+    )
+    .error_for_status()
+    .unwrap()
+    .json()
+    .unwrap();
+    assert_eq!(identical["id"], third_id);
+    let file = |id: &str, path: &str| {
+        web.get(format!("{base}/art/revisions/{id}/file"))
+            .query(&[("path", path)])
+            .send()
+            .unwrap()
+    };
+    let downloaded = file(first_id, "folder/demo.html")
+        .error_for_status()
+        .unwrap();
+    assert_eq!(
+        downloaded.headers()["content-type"],
+        "application/octet-stream"
+    );
+    assert!(downloaded.headers()["content-disposition"]
+        .to_str()
+        .unwrap()
+        .starts_with("attachment"));
+    assert_eq!(&downloaded.bytes().unwrap()[..], data);
+    assert_eq!(
+        &file(third_id, "folder/demo.html").bytes().unwrap()[..],
+        b"edited"
+    );
+    assert_eq!(&file(third_id, "extra.bin").bytes().unwrap()[..], &[3; 9]);
+    assert_eq!(file(first_id, "extra.bin").status().as_u16(), 404);
+}

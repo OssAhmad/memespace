@@ -10,11 +10,13 @@ axum = "0.8"
 blake3 = "1"
 clap = { version = "4.5", features = ["derive", "env"] }
 fastcdc = "3"
+futures-util = "0.3"
+http-body-util = "0.1"
 getrandom = "0.2"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "net"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "sync", "time"] }
 walkdir = "2"
 fs2 = "0.4"

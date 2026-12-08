@@ -1,4 +1,5 @@
 use crate::model::*;
+mod web;
 use anyhow::{bail, ensure, Context, Result};
 use axum::{
     body::Bytes,
@@ -45,6 +46,7 @@ struct Store {
     root: PathBuf,
     lock: Arc<Mutex<()>>,
     readable: Arc<Mutex<ReadCache>>,
+    browser_uploads: Arc<tokio::sync::Semaphore>,
 }
 
 #[derive(Debug)]
@@ -150,7 +152,7 @@ impl Store {
         }
         Ok((path, read_json(&file).map_err(Fault::internal)?))
     }
-    fn who(&self, headers: &HeaderMap) -> Api<String> {
+    fn identity(&self, headers: &HeaderMap) -> Api<(String, Kind)> {
         let token = headers
             .get("authorization")
             .and_then(|v| v.to_str().ok())
@@ -163,8 +165,11 @@ impl Store {
             .minds
             .into_iter()
             .find(|(_, mind)| mind.token.as_deref() == Some(&digest))
-            .map(|(name, _)| name)
+            .map(|(name, mind)| (name, mind.kind))
             .ok_or_else(Fault::auth)
+    }
+    fn who(&self, headers: &HeaderMap) -> Api<String> {
+        self.identity(headers).map(|(name, _)| name)
     }
     fn owned(&self, name: &str, headers: &HeaderMap) -> Api<(PathBuf, Repo)> {
         let author = self.who(headers)?;
@@ -370,26 +375,31 @@ async fn publish(
                 verify_file(&path, f).map_err(Fault::bad)?;
             }
         }
-        let created_unix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(Fault::internal)?
-            .as_secs();
-        let id = revision_id(&draft.parent, &repo.owner, created_unix, &draft.manifest)
-            .map_err(Fault::internal)?;
-        let revision = Revision {
-            id: id.clone(),
-            parent: draft.parent,
-            author: repo.owner.clone(),
-            created_unix,
-            manifest: draft.manifest,
-        };
-        atomic_json(&revision_file(&path, &id), &revision).map_err(Fault::internal)?;
-        repo.head = Some(id);
-        atomic_json(&path.join("repo.json"), &repo).map_err(Fault::internal)?;
-        Ok(Json(revision))
+        Ok(Json(commit_revision(&path, &mut repo, draft.manifest)?))
     })
     .await
     .map_err(Fault::internal)?
+}
+
+/// The caller holds the writer lock and has checked the expected head and content.
+fn commit_revision(path: &Path, repo: &mut Repo, manifest: Manifest) -> Api<Revision> {
+    let created_unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(Fault::internal)?
+        .as_secs();
+    let id =
+        revision_id(&repo.head, &repo.owner, created_unix, &manifest).map_err(Fault::internal)?;
+    let revision = Revision {
+        id: id.clone(),
+        parent: repo.head.clone(),
+        author: repo.owner.clone(),
+        created_unix,
+        manifest,
+    };
+    atomic_json(&revision_file(path, &id), &revision).map_err(Fault::internal)?;
+    repo.head = Some(id);
+    atomic_json(&path.join("repo.json"), repo).map_err(Fault::internal)?;
+    Ok(revision)
 }
 
 async fn show_head(State(store): State<Store>, Route(name): Route<String>) -> Api<Json<Revision>> {
@@ -462,8 +472,9 @@ pub async fn serve(root: PathBuf, bind: SocketAddr) -> Result<()> {
         root,
         lock: Arc::new(Mutex::new(())),
         readable: Arc::new(Mutex::new(VecDeque::new())),
+        browser_uploads: Arc::new(tokio::sync::Semaphore::new(4)),
     };
-    let api = Router::new()
+    let api = web::routes(Router::new())
         .route("/health", get(|| async { "ok" }))
         .route("/v1/login", post(login).layer(DefaultBodyLimit::max(2048)))
         .route("/v1/repos/{repo}", put(create))
