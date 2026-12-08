@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import MarkdownIt from 'markdown-it';
 import sanitizeHtml from 'sanitize-html';
 import { build } from 'esbuild';
-import { validateCatalog, escapeHtml as h, nodePath, EDGE_TYPES, ID } from '../lib/catalog.mjs';
+import { validateCatalog, escapeHtml as h, nodePath, EDGE_TYPES, ID, REGISTERED_MIND_ID } from '../lib/catalog.mjs';
 import { safePath } from './import-meme.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -86,7 +86,9 @@ export async function buildSite({ projectRoot = root, output = join(projectRoot,
   const put = async (path, data) => { const dest=join(output,path); await mkdir(dirname(dest),{recursive:true}); await writeFile(dest,data); stale.delete(dest); };
   const nodes = catalog.nodes.filter(n=>n.visibility!=='private').map(n=>({...n,path:nodePath(n),status:n.kind==='mind'?'mind':n.publication?'published':'unpublished',revision:n.publication?.commit || 'unpublished'}));
   const publicIds=new Set(nodes.map(n=>n.id));
-  const edges = catalog.edges.filter(e=>publicIds.has(e.source)&&publicIds.has(e.target)).map(e=>({...e,...EDGE_TYPES[e.type]}));
+  const catalogIds=new Set(catalog.nodes.map(n=>n.id));
+  const visibleEndpoint=(id,type)=>publicIds.has(id)||(type==='friend'&&!catalogIds.has(id)&&REGISTERED_MIND_ID.test(id));
+  const edges = catalog.edges.filter(e=>visibleEndpoint(e.source,e.type)&&visibleEndpoint(e.target,e.type)).map(e=>({...e,...EDGE_TYPES[e.type]}));
   for (const node of nodes.filter(n=>n.kind==='meme')) {
     let html = '', files = [];
     if (node.publication) {

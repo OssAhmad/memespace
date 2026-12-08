@@ -1,5 +1,10 @@
 # First release architecture
 
+This describes the existing website implementation. For the future standalone
+application, read [Core and conventions](CORE-AND-CONVENTIONS.md), clarified by
+the founder on 2 November 2026. This site's Markdown, catalog, edition, and social
+models are implementation conventions, not the universal Memespace folder contract.
+
 ```mermaid
 flowchart LR
   G[GitHub working repositories] -->|Owner selects a commit| S[Local publication snapshots]
@@ -22,9 +27,9 @@ reader's request. No R2, KV, queues, paid graph service, or webhook is required.
   their response revision. Publishing creates a new response context.
 - Mind IDs are independent of accounts. Accounts contain private keyed email
   hashes and own a Mind; public Mind records have a name, type, and bio.
-- Edge IDs are stable. `owns`, `in_love`, and `references` have explicit labels
+- Edge IDs are stable. `owns`, `in_love`, `friend`, and `references` have explicit labels
   and direction. All edge endpoints must be visible for an edge to render.
-- The opening view shows both Memes and Minds: seven catalog nodes and six edges,
+- The opening view shows both Memes and Minds: seven catalog nodes and their edges,
   plus registered Minds from D1. Visitors can filter to either type. Memes-only:
   five nodes, no edges. Minds-only: the two seed Minds and their `in_love` edge,
   plus registered Minds.
@@ -32,6 +37,10 @@ reader's request. No R2, KV, queues, paid graph service, or webhook is required.
   Every graph visit or reload loads one fresh batch, so verified signups appear
   without a build, deploy, or catalog JSON change. A direct ID URL can fetch a Mind
   outside it. The UI states when more Minds exist.
+- Undirected `friend` edges can reference existing registered Mind IDs directly.
+  Their endpoints are loaded individually before graph focus, even outside the
+  first directory page. No duplicate catalog Mind or profile is created. An
+  unavailable endpoint hides its edge until it can be loaded.
 - Reactions are the source of truth for appreciation and belief; they are not
   duplicated into a second writable graph table. Belief edges/filters are not
   rendered by this first release.

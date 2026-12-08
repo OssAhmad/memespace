@@ -3,6 +3,25 @@
 A graph of ideas and the Minds around them. GitHub holds the working repositories;
 Memespace serves editions you deliberately publish.
 
+**Future application direction (2 November 2026):** Memespace is an application
+for interacting with Git-tracked folders, identified by a minimal `manifest.json`.
+It is not an Obsidian plugin or a Markdown-first app. Full UX skins, including
+Library, supply opt-in conventions rather than universal social rules. Read
+[Core and conventions](docs/CORE-AND-CONVENTIONS.md) before extending the design;
+the website implementation described below is not the universal folder contract.
+For unsupported folders, the future app's default view is `meme.html` or
+`mind.html`. Requiring those files is still under discussion. See the
+[cross-skin interoperability proposal](docs/CROSS-SKIN-INTEROPERABILITY.md).
+The future app will ship its own Git implementation and respect user-granted
+folder access; users should not need a separate Git install. See the
+[embedded Git options](docs/EMBEDDED-GIT.md); an engine has not been implemented yet.
+
+**Project status (24 October 2026):** platform expansion is parked while the
+founder finishes a thesis and papers. Current focus: maintain **memespace.site**
+and make good Memes. The December 16 reminder is a readiness check.
+Read the [project handoff](docs/PROJECT-HANDOFF.md) and
+[milestone roadmap](docs/RESTART-ROADMAP.md) before resuming development.
+
 The production target is the existing **winter-violet-342b** Worker. Both
 **memespace.site** and **memespace.ossahmad.org** use it. Deployment is owner-run.
 
@@ -32,7 +51,7 @@ stay in `.wrangler/state/`; local data is never uploaded by deployment.
   Verified new accounts appear as Minds on the next graph visit or reload,
   without editing the catalog or redeploying. Keyboard users can use
   the equivalent node directory. Light/dark preference persists on each origin.
-- Five named Memes and two seed Minds, with `owns` and `in_love` edges.
+- Five named Memes and two seed Minds, with `owns`, `in_love`, and `friend` edges.
   All five Memes initially show **Coming soon…** because no work has been
   approved for publication yet. `meme.md` is a short, unpublished Memespace intro
   for you to edit and publish when ready.

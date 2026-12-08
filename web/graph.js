@@ -12,6 +12,16 @@ export async function initGraph() {
   let selected=params.get('node'),edgeFocus=params.get('edge'),loadedMinds=false,focusNeedsCenter=true,fitRequested=true;
   const initialTypes=params.get('types'); if(initialTypes!==null){memes.checked=initialTypes.split(',').includes('meme');minds.checked=initialTypes.split(',').includes('mind');}
   const byId=new Map(data.nodes.map(n=>[n.id,n]));
+  // Relationship endpoints can be registered Minds outside the static catalog
+  // and the first directory page. Resolve their existing records before focus.
+  const connectedMinds=[...new Set(data.links.flatMap(edge=>[edge.source,edge.target]))].filter(id=>!byId.has(id));
+  await Promise.all(connectedMinds.map(async id=>{
+    try{
+      const {mind}=await api(`/api/minds?id=${encodeURIComponent(id)}`);
+      const node={id:mind.id,kind:'mind',subtype:mind.kind,title:mind.name,status:'mind',path:mindPath(mind.id)};
+      data.nodes.push(node);byId.set(node.id,node);
+    }catch{output.textContent='Some connected Minds are temporarily unavailable.';}
+  }));
   let selectedNode=byId.get(selected)||data.nodes.find(n=>n.slug===selected);
   if(selectedNode){selected=selectedNode.id;if(selectedNode.kind==='mind')minds.checked=true;else memes.checked=true;}
   else if(selected){

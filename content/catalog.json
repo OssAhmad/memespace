@@ -15,6 +15,7 @@
     { "id": "edge-owner-mensonaut", "source": "mind-ossa", "target": "meme-mensonaut", "type": "owns" },
     { "id": "edge-owner-kojayi", "source": "mind-ossa", "target": "meme-kojayi", "type": "owns" },
     { "id": "edge-owner-mating-market", "source": "mind-ossa", "target": "meme-mating-market", "type": "owns" },
-    { "id": "edge-owner-examined-human", "source": "mind-ossa", "target": "meme-examined-human", "type": "owns" }
+    { "id": "edge-owner-examined-human", "source": "mind-ossa", "target": "meme-examined-human", "type": "owns" },
+    { "id": "edge-ossa-abolfazl-friend", "source": "mind-ossa", "target": "mind-de0fdc17-a377-4f72-869e-4d08744895fc", "type": "friend" }
   ]
 }

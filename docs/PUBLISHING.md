@@ -1,5 +1,10 @@
 # Manual publication
 
+These instructions apply to the current website. Its Markdown entry and edition
+workflow do not make the future application Markdown-first. See the founder's
+[Core and conventions clarification](CORE-AND-CONVENTIONS.md) for the minimal
+`manifest.json` folder model and the distinction between core and conventions.
+
 `content/catalog.json` is the public catalog. Keep each node's **id** permanent;
 titles, slugs, and repository URLs can change independently. A Meme can contain
 a whole project, including datasets and code. Its entry file is just the entrance.
@@ -61,6 +66,25 @@ explicitly published. **Source at <commit>** opens the complete repository tree
 at that edition; **View on GitHub** opens the current working repository.
 
 ## Mark connections explicitly
+
+### Connect existing Minds
+
+Add an edge to `content/catalog.json` using both Minds' existing IDs. Your ID is
+`mind-ossa`; a registered Mind's public profile URL contains its `mind-UUID` ID.
+The public `/api/minds` directory also lists IDs and display names.
+
+For example, the connection to Abolfazl's existing account is:
+
+```json
+{ "id": "edge-ossa-abolfazl-friend", "source": "mind-ossa", "target": "mind-de0fdc17-a377-4f72-869e-4d08744895fc", "type": "friend" }
+```
+
+`friend` is an undirected line labeled **friend**. Do not add the registered Mind
+to the catalog's `nodes` array: the graph retrieves its current public profile
+from D1. Run `npm test`, review, and deploy the catalog change using `DEPLOY.md`.
+These are owner-published connections; there is no in-app friend-request flow.
+
+### Reference another Meme
 
 Use the target's stable ID in Markdown:
 

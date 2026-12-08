@@ -18,6 +18,27 @@ test('catalog rejects mutable commits, reserved routes and broken edges',()=>{
   assert.throws(()=>validateCatalog({version:1,nodes:[{...node,slug:'api'}],edges:[]}));
   assert.throws(()=>validateCatalog({version:1,nodes:[node],edges:[{id:'edge-one',source:'meme-one',target:'absent',type:'owns'}]}));
 });
+
+test('friend edges reference existing registered Mind IDs without creating catalog duplicates', async()=>{
+  const mind={id:'mind-owner',slug:'owner',kind:'mind',title:'Owner',subtype:'human'};
+  const registered='mind-11111111-2222-4333-8444-555555555555';
+  const edge={id:'edge-owner-friend',source:mind.id,target:registered,type:'friend'};
+  const catalog={version:1,nodes:[mind],edges:[edge]};
+  assert.doesNotThrow(()=>validateCatalog(catalog));
+  assert.throws(()=>validateCatalog({...catalog,edges:[{...edge,target:'mind-typo'}]}));
+  assert.throws(()=>validateCatalog({...catalog,edges:[{...edge,type:'owns'}]}));
+  assert.throws(()=>validateCatalog({...catalog,edges:[{...edge,target:mind.id}]}));
+  assert.throws(()=>validateCatalog({...catalog,nodes:[{...mind,kind:'meme'}]}));
+  const base=resolve('.test-tmp');await mkdir(base,{recursive:true});const root=await mkdtemp(join(base,'friend-edge-'));
+  try{
+    await mkdir(join(root,'content'));await writeFile(join(root,'content/catalog.json'),JSON.stringify(catalog));
+    await buildSite({projectRoot:root,bundle:false});
+    const graph=JSON.parse(await readFile(join(root,'dist/assets/graph.json'),'utf8'));
+    assert.deepEqual(graph.nodes.map(node=>node.id),[mind.id]);
+    assert.deepEqual(graph.links,[{...edge,label:'friend',directed:false}]);
+    await assert.rejects(readFile(join(root,'dist/minds',registered,'index.html')),{code:'ENOENT'});
+  }finally{await rm(root,{recursive:true,force:true});}
+});
 test('manual import pins entry, file tree, and reference graph to Git objects; dirty/new content stays out',async()=>{
   const base=resolve('.test-tmp');await mkdir(base,{recursive:true});const root=await mkdtemp(join(base,'publication-'));
   const repo=join(root,'repo');await mkdir(repo);await mkdir(join(root,'content'));
